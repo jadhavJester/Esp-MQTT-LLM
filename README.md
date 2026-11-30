@@ -174,6 +174,8 @@ The Python side has a pytest suite in `tests/`:
 - `tests/test_curious_robot_agent.py` — the agent's tool-dispatch routing against its advertised tool schema and error paths
 - `tests/test_curious_robot_step.py` — the agent's `step()` chat loop (tool dispatch + episodic logging) with a stubbed Ollama client
 - `tests/test_curious_robot_main.py` — the simulation entry point's missing-`OLLAMA_API_KEY` guard; runs only where the runtime dependencies are installed (see below), skipped otherwise
+- `tests/test_curious_robot_main_loop.py` — the simulation loop in `curious_robot/main.py` (10 steps, user abort, per-step error) with mocked collaborators
+- `tests/test_ollama_agent_api_key.py` — the `OLLAMA_API_KEY` → Bearer header wiring in `ollama_agent.py`, exercised by re-importing the module
 
 ```bash
 pip install -r requirements-dev.txt
@@ -181,10 +183,11 @@ python -m pytest -q
 ```
 
 `curious_robot/` runs fully offline, except for the agent's LLM calls.
-The interactive `chat_loop()` in `ollama_agent.py` and the simulation
-loop in `curious_robot/main.py` need a real `OLLAMA_API_KEY` and are not
+The interactive `chat_loop()` in `ollama_agent.py` needs a real `OLLAMA_API_KEY` and is not
 covered end to end by the automated tests; the chat loop's per-call
-dispatch is covered via `handle_tool_call` (see above). Where the runtime dependencies
+dispatch is covered via `handle_tool_call` (see above), and the simulation
+loop in `curious_robot/main.py` is covered with mocked collaborators (see
+above). A live end-to-end run of either loop still needs a real key. Where the runtime dependencies
 (`ollama`, `mcp`, `anyio`) are not installed, `tests/conftest.py`
 substitutes lightweight stand-ins so the offline tests still run; with
 `requirements.txt` installed, the suite runs against the real packages.
