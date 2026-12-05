@@ -11,6 +11,18 @@ from types import SimpleNamespace
 import ollama_agent
 
 
+def _mcp_error(message):
+    """Build an McpError carrying `message`, real SDK or stub alike.
+
+    The real McpError takes an ErrorData (code + message); the conftest
+    stand-in is a plain Exception that takes a string.
+    """
+    error_data = getattr(ollama_agent.types, "ErrorData", None)
+    if error_data is None:
+        return ollama_agent.McpError(message)
+    return ollama_agent.McpError(error_data(code=-32603, message=message))
+
+
 class _FakeTaskGroup:
     """Collects start_soon() calls; the test drains them in FIFO order."""
 
@@ -128,7 +140,7 @@ def test_create_session_mcp_error_reports_connect_failure():
     # the (never registered) session and report the failure, not crash
     # the background task.
     client = _FakeTransportClient(
-        create_session_error=ollama_agent.McpError("boom"))
+        create_session_error=_mcp_error("boom"))
     _initialize(client)
     assert "esp32_devkit" not in client.client_sessions
     assert client.connect_calls == [
