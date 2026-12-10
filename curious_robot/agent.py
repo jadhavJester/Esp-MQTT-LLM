@@ -1,6 +1,13 @@
 import os
 import json
 import logging
+import proxy_env
+
+# httpx (via the ollama client, which builds an httpx.Client at import
+# time) cannot parse bracketed IPv6 entries in no_proxy; normalize them
+# before importing ollama (see proxy_env.py).
+proxy_env.normalize_no_proxy_env()
+
 from ollama import Client
 from curious_robot.environment import Environment
 from curious_robot.memory import MemoryManager

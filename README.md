@@ -176,6 +176,7 @@ The Python side has a pytest suite in `tests/`:
 - `tests/test_curious_robot_main.py` — the simulation entry point's missing-`OLLAMA_API_KEY` guard; runs only where the runtime dependencies are installed (see below), skipped otherwise
 - `tests/test_curious_robot_main_loop.py` — the simulation loop in `curious_robot/main.py` (10 steps, user abort, per-step error) with mocked collaborators
 - `tests/test_ollama_agent_api_key.py` — the `OLLAMA_API_KEY` → Bearer header wiring in `ollama_agent.py`, exercised by re-importing the module
+- `tests/test_proxy_env.py` — the `no_proxy` normalization in `proxy_env.py` (bracketed IPv6 literals such as `[::1]`, which httpx misparses at `ollama` import time) plus a subprocess regression test proving both agent modules import with a bracketed `no_proxy` set
 
 ```bash
 pip install -r requirements-dev.txt

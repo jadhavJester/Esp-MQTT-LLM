@@ -19,6 +19,13 @@ import json
 import logging
 import anyio
 import uuid
+import proxy_env
+
+# httpx (via the ollama client, which builds an httpx.Client at import
+# time) cannot parse bracketed IPv6 entries in no_proxy; normalize them
+# before importing ollama (see proxy_env.py).
+proxy_env.normalize_no_proxy_env()
+
 import mcp.client.mqtt as mcp_mqtt
 from mcp.shared.mqtt import configure_logging
 from ollama import Client
