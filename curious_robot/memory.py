@@ -26,7 +26,24 @@ class MemoryManager:
         if (isinstance(loaded, dict)
                 and isinstance(loaded.get("episodic_logs"), list)
                 and isinstance(loaded.get("learned_rules"), list)):
-            self.data = loaded
+            # Validate entries too, not just the containers: a hand-edited
+            # or partially-written file can hold lists of strings/numbers,
+            # which used to crash get_summary()/get_rules() with TypeError
+            # on every step. Keep the well-formed entries, drop the rest.
+            logs = [e for e in loaded["episodic_logs"]
+                    if isinstance(e, dict)
+                    and isinstance(e.get("action"), str)
+                    and isinstance(e.get("outcome"), str)]
+            rules = [e for e in loaded["learned_rules"]
+                     if isinstance(e, dict) and isinstance(e.get("rule"), str)]
+            dropped = (len(loaded["episodic_logs"]) - len(logs)
+                       + len(loaded["learned_rules"]) - len(rules))
+            if dropped:
+                logger.warning(
+                    f"Dropped {dropped} malformed entr"
+                    f"{'y' if dropped == 1 else 'ies'} from memory file {self.filepath}"
+                )
+            self.data = {"episodic_logs": logs, "learned_rules": rules}
         else:
             logger.warning(
                 f"Ignoring malformed memory file {self.filepath}: "

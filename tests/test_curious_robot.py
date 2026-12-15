@@ -147,6 +147,33 @@ def test_memory_recovers_from_bad_file(tmp_path, content):
     assert len(mem.data["episodic_logs"]) == 1
 
 
+def test_memory_drops_malformed_entries_keeps_good_ones(tmp_path):
+    # Right containers, wrong entry shapes: strings/numbers inside the
+    # lists used to crash get_summary()/get_rules() with TypeError.
+    path = tmp_path / "memory.json"
+    path.write_text(json.dumps({
+        "episodic_logs": [
+            {"action": "touch(fork)", "outcome": "shock"},
+            "not a dict",
+            {"action": "missing outcome"},
+            {"action": 1, "outcome": "x"},
+        ],
+        "learned_rules": [
+            {"rule": "Never touch forks in sockets.", "confidence": 1.0},
+            "bare string rule",
+            {"confidence": 0.5},
+            42,
+        ],
+    }))
+    mem = MemoryManager(filepath=str(path))
+    assert mem.get_rules() == ["Never touch forks in sockets."]
+    assert len(mem.data["episodic_logs"]) == 1
+    assert "Never touch forks" in mem.get_summary()
+    # And the manager stays fully usable afterwards.
+    mem.add_learned_rule("new rule")
+    assert mem.get_rules() == ["Never touch forks in sockets.", "new rule"]
+
+
 def test_memory_clear(mem_path):
     mem = MemoryManager(filepath=mem_path)
     mem.add_learned_rule("some rule")
