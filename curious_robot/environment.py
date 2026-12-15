@@ -57,10 +57,24 @@ class Environment:
         return {"x": round(self.robot_x, 2), "y": round(self.robot_y, 2)}
 
     def move_to(self, x: float, y: float):
+        # Reject non-finite/non-numeric targets before touching the
+        # position: a NaN coordinate (which the model can emit) used to
+        # poison robot_x/robot_y permanently, after which every distance
+        # and proximity check came back NaN. ValueError matches
+        # _check_proximity; the agent turns it into a tool error.
+        if isinstance(x, bool) or isinstance(y, bool):
+            raise ValueError(f"Coordinates must be numbers, got x={x!r}, y={y!r}.")
+        try:
+            x = float(x)
+            y = float(y)
+        except (TypeError, ValueError):
+            raise ValueError(f"Coordinates must be numbers, got x={x!r}, y={y!r}.") from None
+        if not (math.isfinite(x) and math.isfinite(y)):
+            raise ValueError(f"Coordinates must be finite, got x={x}, y={y}.")
         # Simulate moving
         distance = math.sqrt((x - self.robot_x)**2 + (y - self.robot_y)**2)
-        self.robot_x = float(x)
-        self.robot_y = float(y)
+        self.robot_x = x
+        self.robot_y = y
         return {
             "status": "success",
             "new_position": self.get_robot_position(),

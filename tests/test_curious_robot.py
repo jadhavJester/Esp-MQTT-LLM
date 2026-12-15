@@ -23,6 +23,19 @@ def test_move_to_updates_position_and_reports_distance(env):
     assert result["distance_traveled"] == pytest.approx(3.61, abs=0.01)
 
 
+@pytest.mark.parametrize("x,y", [
+    (float("nan"), 0.0), (0.0, float("inf")), (float("-inf"), 0.0),
+    ("east", 0.0), (None, 0.0), (True, 0.0),
+])
+def test_move_to_rejects_bad_coordinates_and_keeps_position(env, x, y):
+    env.move_to(1.0, 1.0)
+    with pytest.raises(ValueError):
+        env.move_to(x, y)
+    # A rejected move must not poison the position: distances stay real.
+    assert env.get_robot_position() == {"x": 1.0, "y": 1.0}
+    assert all(o["distance"] == o["distance"] for o in env.scan_room()["objects"])
+
+
 def test_scan_room_reports_all_objects_with_distances(env):
     result = env.scan_room()
     names = {o["name"] for o in result["objects"]}
