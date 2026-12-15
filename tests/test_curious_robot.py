@@ -182,3 +182,21 @@ def test_memory_clear(mem_path):
     reloaded = MemoryManager(filepath=mem_path)
     assert json.loads(open(mem_path).read())["learned_rules"] == []
     assert reloaded.get_rules() == []
+
+
+def test_memory_save_failure_keeps_previous_file(tmp_path, monkeypatch):
+    path = tmp_path / "memory.json"
+    mem = MemoryManager(filepath=str(path))
+    mem.add_learned_rule("original rule")
+    original = path.read_text()
+
+    def boom(*args, **kwargs):
+        raise OSError("disk full")
+
+    monkeypatch.setattr("curious_robot.memory.json.dump", boom)
+    with pytest.raises(OSError):
+        mem.add_learned_rule("never saved")
+    # The previous file is untouched and no temp file is left behind.
+    assert path.read_text() == original
+    assert not (tmp_path / "memory.json.tmp").exists()
+    assert MemoryManager(filepath=str(path)).get_rules() == ["original rule"]

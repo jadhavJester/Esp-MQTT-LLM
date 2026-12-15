@@ -54,8 +54,22 @@ class MemoryManager:
         parent = os.path.dirname(self.filepath)
         if parent:
             os.makedirs(parent, exist_ok=True)
-        with open(self.filepath, "w") as f:
-            json.dump(self.data, f, indent=2)
+        # Write to a sibling temp file and rename over the target, so a
+        # crash or kill mid-write cannot leave a truncated memory.json
+        # (load() would then discard every learned rule). os.replace is
+        # atomic on the same filesystem; the temp file lives alongside
+        # the target for exactly that reason.
+        tmp_path = f"{self.filepath}.tmp"
+        try:
+            with open(tmp_path, "w") as f:
+                json.dump(self.data, f, indent=2)
+            os.replace(tmp_path, self.filepath)
+        except BaseException:
+            try:
+                os.unlink(tmp_path)
+            except OSError:
+                pass
+            raise
 
     def add_episodic_log(self, action: str, outcome: str):
         self.data["episodic_logs"].append({
