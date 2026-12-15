@@ -17,6 +17,7 @@ Run:
 import os
 import json
 import logging
+import math
 import anyio
 import uuid
 import proxy_env
@@ -211,6 +212,12 @@ def build_chat_tools(connected_servers):
     return all_tools, tool_owner
 
 
+# Upper bound for the local delay tool: it exists to pace blink-style
+# sequences, so anything beyond a few minutes is a model mistake that
+# would otherwise hang the chat loop (an infinite/NaN value never returns).
+MAX_DELAY_SECONDS = 300.0
+
+
 async def handle_tool_call(fn_name, fn_args, tool_owner):
     """Execute one tool call from the chat loop and return its result text.
 
@@ -218,8 +225,21 @@ async def handle_tool_call(fn_name, fn_args, tool_owner):
     unknown-tool error, device-tool errors) is unit-testable without a
     live LLM connection or hardware.
     """
+    if not isinstance(fn_args, dict):
+        return json.dumps({"error": f"arguments for '{fn_name}' must be an object"})
     if fn_name == "delay":
-        seconds = float(fn_args.get("seconds", 1.0))
+        raw_seconds = fn_args.get("seconds", 1.0)
+        # bool is an int subclass: True would silently become a 1s delay.
+        if isinstance(raw_seconds, bool):
+            return json.dumps({"error": "delay 'seconds' must be a number"})
+        try:
+            seconds = float(raw_seconds)
+        except (TypeError, ValueError):
+            return json.dumps({"error": f"delay 'seconds' must be a number, got {raw_seconds!r}"})
+        if not math.isfinite(seconds) or seconds < 0 or seconds > MAX_DELAY_SECONDS:
+            return json.dumps({
+                "error": f"delay 'seconds' must be between 0 and {MAX_DELAY_SECONDS:g}, got {seconds}"
+            })
         logger.info(f"Local delay tool: pausing for {seconds} seconds...")
         await anyio.sleep(seconds)
         return json.dumps({"status": "ok", "delayed_seconds": seconds})

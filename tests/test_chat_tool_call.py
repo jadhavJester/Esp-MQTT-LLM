@@ -38,6 +38,29 @@ def test_delay_defaults_to_one_second(monkeypatch):
     assert slept == [1.0]
 
 
+def test_delay_rejects_invalid_seconds_without_sleeping(monkeypatch):
+    slept = []
+
+    async def fake_sleep(seconds):
+        slept.append(seconds)
+
+    monkeypatch.setattr(ollama_agent.anyio, "sleep", fake_sleep, raising=False)
+    # Non-numeric, bool, negative, non-finite and absurd values come from
+    # the model; each must come back as an error the model can retry from,
+    # never raise out of the chat loop or hang it (inf never returns).
+    for bad in ("abc", True, -1, float("inf"), float("nan"),
+                ollama_agent.MAX_DELAY_SECONDS + 1):
+        out = _run("delay", {"seconds": bad}, {})
+        assert "error" in json.loads(out), bad
+    assert slept == []
+
+
+def test_non_object_arguments_become_json_error():
+    for bad_args in (None, "seconds=1", [1]):
+        out = _run("delay", bad_args, {})
+        assert "error" in json.loads(out), bad_args
+
+
 def test_unknown_tool_reports_no_owner():
     out = _run("led_on", {}, {})
     assert out == "Error: no connected device exposes tool 'led_on'"
