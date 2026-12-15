@@ -205,9 +205,23 @@ def build_chat_tools(connected_servers):
     all_tools = []
     tool_owner = {}  # tool name -> server_name
     for server_name, tools in connected_servers.items():
+        # Tool names are the model's only handle, so a name can be offered
+        # once: the first server to expose it keeps it. Without this, two
+        # ESP32s advertising e.g. led_on produced duplicate entries in the
+        # tool list while calls silently went to whichever connected last,
+        # and a device tool named "delay" shadowed (yet never replaced)
+        # the local delay tool handle_tool_call dispatches first.
+        unique_tools = []
         for t in tools:
+            if t.name == DELAY_TOOL["function"]["name"] or t.name in tool_owner:
+                logger.warning(
+                    f"Ignoring duplicate tool '{t.name}' from {server_name} "
+                    f"(already provided by {tool_owner.get(t.name, 'the local delay tool')})"
+                )
+                continue
             tool_owner[t.name] = server_name
-        all_tools.extend(mcp_tools_to_ollama_tools(tools))
+            unique_tools.append(t)
+        all_tools.extend(mcp_tools_to_ollama_tools(unique_tools))
     all_tools.append(DELAY_TOOL)
     return all_tools, tool_owner
 

@@ -39,3 +39,22 @@ def test_delay_tool_always_present_with_no_servers():
     assert "delay" in delay["description"].lower()
     assert delay["parameters"]["properties"]["seconds"]["type"] == "number"
     assert "seconds" in delay["parameters"]["required"]
+
+
+def test_duplicate_tool_names_keep_first_owner():
+    servers = {
+        "esp32_a": [_mcp_tool("led_on")],
+        "esp32_b": [_mcp_tool("led_on"), _mcp_tool("led_off")],
+    }
+    tools, owners = build_chat_tools(servers)
+    names = [t["function"]["name"] for t in tools]
+    assert names == ["led_on", "led_off", "delay"]
+    assert owners == {"led_on": "esp32_a", "led_off": "esp32_b"}
+
+
+def test_device_delay_tool_does_not_shadow_local_delay():
+    servers = {"esp32_a": [_mcp_tool("delay"), _mcp_tool("led_on")]}
+    tools, owners = build_chat_tools(servers)
+    names = [t["function"]["name"] for t in tools]
+    assert names == ["led_on", "delay"]
+    assert owners == {"led_on": "esp32_a"}
