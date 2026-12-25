@@ -18,8 +18,11 @@ import re
 
 # A bracketed IPv6 literal: "[...]" where the inside is only hex digits and
 # colons and contains at least one colon (so "[::1]" and
-# "[fd8b:4f84:7d32:99::1]" match, but "[example.com]" does not).
-_BRACKETED_IPV6 = re.compile(r"^\[([0-9a-fA-F:]*:[0-9a-fA-F:]*)\]$")
+# "[fd8b:4f84:7d32:99::1]" match, but "[example.com]" does not). An
+# optional ":port" suffix is kept: "[::1]:8080" crashes httpx the same
+# way ("Invalid port: ':1]:8080'") and unbrackets to "::1:8080", which
+# httpx accepts.
+_BRACKETED_IPV6 = re.compile(r"^\[([0-9a-fA-F:]*:[0-9a-fA-F:]*)\](:\d+)?$")
 
 _NO_PROXY_VARS = ("no_proxy", "NO_PROXY")
 
@@ -40,7 +43,7 @@ def normalize_no_proxy_env():
             entry = entry.strip()
             match = _BRACKETED_IPV6.match(entry)
             if match:
-                entry = match.group(1)
+                entry = match.group(1) + (match.group(2) or "")
                 var_changed = True
             parts.append(entry)
         if var_changed:

@@ -28,6 +28,15 @@ def test_bracketed_ipv6_entries_are_unbracketed(monkeypatch):
     )
 
 
+def test_bracketed_ipv6_with_port_is_unbracketed(monkeypatch):
+    # "[::1]:8080" crashes httpx the same way ("Invalid port: ':1]:8080'");
+    # the port suffix survives the unbracketing.
+    monkeypatch.setenv("no_proxy", "[::1]:8080,localhost,[fd8b::1]:3128")
+    assert proxy_env.normalize_no_proxy_env() is True
+    assert os.environ["no_proxy"] == "::1:8080,localhost,fd8b::1:3128"
+    assert proxy_env.normalize_no_proxy_env() is False
+
+
 def test_uppercase_var_is_normalized_too(monkeypatch):
     monkeypatch.setenv("NO_PROXY", "[::1],localhost")
     assert proxy_env.normalize_no_proxy_env() is True
