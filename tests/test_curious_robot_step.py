@@ -123,3 +123,19 @@ def test_step_turns_bad_tool_call_into_error_message(tmp_path, monkeypatch):
     assert len(tool_msgs) == 1
     assert "error" in tool_msgs[0]["content"]
     assert agent.memory.data["episodic_logs"][0]["action"].startswith("move_to")
+
+
+def test_dispatch_move_to_does_not_float_convert_coordinates(agent):
+    # float(True) == 1.0 used to smuggle a boolean coordinate past
+    # Environment.move_to's bool rejection.
+    with pytest.raises(ValueError):
+        agent._dispatch_tool("move_to", {"x": True, "y": 0.0})
+    assert agent.env.get_robot_position() == {"x": 0.0, "y": 0.0}
+    # Numeric strings still work: move_to converts them itself.
+    result = agent._dispatch_tool("move_to", {"x": "1.5", "y": 2})
+    assert result["new_position"] == {"x": 1.5, "y": 2.0}
+
+
+def test_dispatch_rejects_non_object_arguments(agent):
+    assert "error" in agent._dispatch_tool("scan_room", ["not", "an", "object"])
+    assert "error" in agent._dispatch_tool("move_to", None)

@@ -160,10 +160,16 @@ class CuriousExplorerAgent:
         a live LLM connection. Exceptions (unknown tools, missing arguments,
         bad object names) are handled by the caller.
         """
+        if not isinstance(fn_args, dict):
+            return {"error": f"arguments for '{fn_name}' must be an object"}
         if fn_name == "scan_room":
             return self.env.scan_room()
         elif fn_name == "move_to":
-            return self.env.move_to(float(fn_args["x"]), float(fn_args["y"]))
+            # Pass coordinates through raw: float() here would turn True
+            # into 1.0 before Environment.move_to can reject booleans,
+            # and would raise its own errors for None/lists. move_to
+            # validates type and finiteness itself.
+            return self.env.move_to(fn_args["x"], fn_args["y"])
         elif fn_name == "examine_visually":
             return self.env.examine_visually(fn_args["object_name"])
         elif fn_name == "measure_temperature":
