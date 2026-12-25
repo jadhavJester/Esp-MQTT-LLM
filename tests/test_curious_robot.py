@@ -209,3 +209,29 @@ def test_memory_save_failure_keeps_previous_file(tmp_path, monkeypatch):
     assert path.read_text() == original
     assert not (tmp_path / "memory.json.tmp").exists()
     assert MemoryManager(filepath=str(path)).get_rules() == ["original rule"]
+
+
+@pytest.mark.parametrize("bad_rule", [["a", "list"], {"rule": "x"}, None, 42, "   "])
+def test_add_learned_rule_rejects_non_string_or_blank(mem_path, bad_rule):
+    # A non-string rule used to be saved to memory.json and then silently
+    # dropped by load() on the next start.
+    mem = MemoryManager(filepath=mem_path)
+    with pytest.raises(ValueError):
+        mem.add_learned_rule(bad_rule)
+    assert mem.get_rules() == []
+
+
+@pytest.mark.parametrize("bad_confidence", [float("nan"), float("inf"), "high", None, True])
+def test_add_learned_rule_rejects_bad_confidence(mem_path, bad_confidence):
+    # NaN/inf confidence wrote bare NaN/Infinity tokens (invalid JSON).
+    mem = MemoryManager(filepath=mem_path)
+    with pytest.raises(ValueError):
+        mem.add_learned_rule("a real rule", confidence=bad_confidence)
+    assert mem.get_rules() == []
+
+
+def test_add_episodic_log_rejects_non_strings(mem_path):
+    mem = MemoryManager(filepath=mem_path)
+    with pytest.raises(ValueError):
+        mem.add_episodic_log(123, None)
+    assert mem.data["episodic_logs"] == []

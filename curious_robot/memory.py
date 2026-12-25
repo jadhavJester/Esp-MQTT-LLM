@@ -1,6 +1,7 @@
 import os
 import json
 import logging
+import math
 
 logger = logging.getLogger("explorer_agent")
 
@@ -72,6 +73,13 @@ class MemoryManager:
             raise
 
     def add_episodic_log(self, action: str, outcome: str):
+        # load() drops entries whose action/outcome are not strings, so
+        # accepting them here would persist a log that silently vanishes
+        # on the next start. Reject at the door instead.
+        if not isinstance(action, str) or not isinstance(outcome, str):
+            raise ValueError(
+                f"Episodic log action/outcome must be strings, "
+                f"got action={action!r}, outcome={outcome!r}.")
         self.data["episodic_logs"].append({
             "action": action,
             "outcome": outcome
@@ -79,6 +87,20 @@ class MemoryManager:
         self.save()
 
     def add_learned_rule(self, rule: str, confidence: float = 1.0):
+        # Same door check as add_episodic_log: a non-string rule (the
+        # model can emit a list) would be saved, then dropped by load()
+        # on restart; a NaN/inf confidence would write invalid JSON
+        # (bare NaN/Infinity tokens) into memory.json.
+        if not isinstance(rule, str) or not rule.strip():
+            raise ValueError(f"Learned rule must be a non-empty string, got {rule!r}.")
+        if isinstance(confidence, bool):
+            raise ValueError(f"Confidence must be a number, got {confidence!r}.")
+        try:
+            confidence = float(confidence)
+        except (TypeError, ValueError):
+            raise ValueError(f"Confidence must be a number, got {confidence!r}.") from None
+        if not math.isfinite(confidence):
+            raise ValueError(f"Confidence must be finite, got {confidence}.")
         # Prevent duplicates
         if rule not in [r["rule"] for r in self.data["learned_rules"]]:
             self.data["learned_rules"].append({
