@@ -269,6 +269,13 @@ async def handle_tool_call(fn_name, fn_args, tool_owner):
         return json.dumps({"error": str(e)})
 
 
+# Cap on tool-calling rounds per user message: a model that keeps
+# emitting tool calls (e.g. delay forever) would otherwise loop without
+# bound, never returning control to the user. Blink-style sequences
+# need only a handful of rounds.
+MAX_TOOL_ROUNDS = 20
+
+
 async def chat_loop():
     print("Connected. Type a message (or 'quit'). Example: 'turn the LED on'", flush=True)
     messages = [{"role": "system", "content": SYSTEM_PROMPT}]
@@ -281,6 +288,8 @@ async def chat_loop():
             break
         if user_input.strip().lower() in ("quit", "exit"):
             break
+        if not user_input.strip():
+            continue
         messages.append({"role": "user", "content": user_input})
 
         all_tools, tool_owner = build_chat_tools(connected_servers)
@@ -293,8 +302,18 @@ async def chat_loop():
         msg = response["message"]
         messages.append(msg)
 
-        # Tool-calling loop: keep calling tools until the model gives a final answer
+        # Tool-calling loop: keep calling tools until the model gives a
+        # final answer, bounded by MAX_TOOL_ROUNDS so a model stuck
+        # emitting tool calls cannot hang the chat forever.
+        tool_rounds = 0
+        capped = False
         while msg.get("tool_calls"):
+            if tool_rounds >= MAX_TOOL_ROUNDS:
+                print(f"agent> Stopped after {MAX_TOOL_ROUNDS} tool rounds "
+                      "without a final answer.", flush=True)
+                capped = True
+                break
+            tool_rounds += 1
             for call in msg["tool_calls"]:
                 fn_name = call["function"]["name"]
                 fn_args = call["function"].get("arguments", {})
@@ -305,7 +324,8 @@ async def chat_loop():
             msg = response["message"]
             messages.append(msg)
 
-        print(f"agent> {msg.get('content', '')}", flush=True)
+        if not capped:
+            print(f"agent> {msg.get('content', '')}", flush=True)
 
 
 async def main():

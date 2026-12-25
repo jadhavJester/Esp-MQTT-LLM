@@ -112,3 +112,25 @@ def test_chat_loop_runs_tool_calls_until_final_answer(
     assert tool_msgs[0]["name"] == "delay"
     assert "delayed_seconds" in tool_msgs[0]["content"]
     assert "agent> Blinked." in out
+
+
+def test_chat_loop_skips_empty_input(monkeypatch, capsys, _fake_anyio):
+    stub, out = _run_loop(
+        ["", "   ", "hello", "quit"],
+        [_reply(content="Hi.")],
+        monkeypatch, capsys, _fake_anyio)
+    assert len(stub.calls) == 1
+    assert stub.calls[0]["messages"][-1] == {"role": "user", "content": "hello"}
+
+
+def test_chat_loop_caps_tool_rounds(monkeypatch, capsys, _fake_anyio):
+    # A model that never stops calling tools must not hang the loop:
+    # after MAX_TOOL_ROUNDS rounds it returns control to the user.
+    monkeypatch.setattr(ollama_agent, "MAX_TOOL_ROUNDS", 3)
+    replies = [_reply(tool_calls=[_tool_call("delay", {"seconds": 0})])
+               for _ in range(10)]
+    stub, out = _run_loop(
+        ["blink forever", "quit"], replies, monkeypatch, capsys, _fake_anyio)
+    # Initial reply + one follow-up per executed round.
+    assert len(stub.calls) == 4
+    assert "Stopped after 3 tool rounds" in out
