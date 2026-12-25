@@ -99,6 +99,15 @@ def test_unknown_object_raises_or_errors(env):
     assert "error" in env.examine_visually("spaceship")
 
 
+@pytest.mark.parametrize("bad_name", [["water_bowl"], {"name": "water_bowl"}, None, 42])
+def test_non_string_object_name_is_unknown_not_unhashable(env, bad_name):
+    # A model can emit a list/dict object_name; that used to raise
+    # TypeError: unhashable instead of the usual unknown-object handling.
+    with pytest.raises(ValueError, match="does not exist"):
+        env.touch(bad_name)
+    assert "error" in env.examine_visually(bad_name)
+
+
 @pytest.fixture()
 def mem_path(tmp_path):
     return str(tmp_path / "memory" / "memory.json")

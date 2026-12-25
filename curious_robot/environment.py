@@ -95,7 +95,10 @@ class Environment:
         return {"objects": visible}
 
     def _check_proximity(self, object_name):
-        if object_name not in self.objects:
+        # The model can emit a non-string name (list/dict); `in` on the
+        # dict would raise TypeError: unhashable instead of the ValueError
+        # the agent turns into a readable tool error.
+        if not isinstance(object_name, str) or object_name not in self.objects:
             raise ValueError(f"Object '{object_name}' does not exist in this environment.")
         obj = self.objects[object_name]
         dist = math.sqrt((obj["x"] - self.robot_x)**2 + (obj["y"] - self.robot_y)**2)
@@ -105,7 +108,7 @@ class Environment:
 
     def examine_visually(self, object_name: str):
         # Can examine visually from a distance
-        if object_name not in self.objects:
+        if not isinstance(object_name, str) or object_name not in self.objects:
             return {"error": f"Object '{object_name}' not found."}
         return {
             "object": object_name,
