@@ -352,7 +352,12 @@
             const entry = document.createElement("div");
             entry.className = `log-entry ${type}`;
             const timestamp = new Date().toLocaleTimeString();
-            entry.innerHTML = `[${timestamp}] <span>[${type.toUpperCase()}]</span> ${message}`;
+            // textContent, not innerHTML: log lines include raw MQTT
+            // payloads from a public broker topic, so markup in a
+            // payload must render as text, never as page HTML.
+            const label = document.createElement("span");
+            label.textContent = `[${type.toUpperCase()}]`;
+            entry.append(`[${timestamp}] `, label, ` ${message}`);
             term.appendChild(entry);
             term.scrollTop = term.scrollHeight;
         }
