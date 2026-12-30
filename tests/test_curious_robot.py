@@ -36,6 +36,21 @@ def test_move_to_rejects_bad_coordinates_and_keeps_position(env, x, y):
     assert all(o["distance"] == o["distance"] for o in env.scan_room()["objects"])
 
 
+def test_move_to_huge_finite_coordinates_do_not_overflow(env):
+    # Squaring 1e308 raised OverflowError even though the coordinates
+    # and the travel distance are both finite.
+    result = env.move_to(1e308, 1e308)
+    assert result["distance_traveled"] == pytest.approx(1.414e308, rel=1e-3)
+    # Distances back to the room stay finite too.
+    assert all(o["distance"] < float("inf")
+               for o in env.scan_room()["objects"])
+    # But a move whose travel distance is not finite is rejected
+    # without changing the position.
+    with pytest.raises(ValueError):
+        env.move_to(-1e308, -1e308)
+    assert env.get_robot_position() == {"x": 1e308, "y": 1e308}
+
+
 def test_scan_room_reports_all_objects_with_distances(env):
     result = env.scan_room()
     names = {o["name"] for o in result["objects"]}

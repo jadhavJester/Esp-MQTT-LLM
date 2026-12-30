@@ -71,8 +71,13 @@ class Environment:
             raise ValueError(f"Coordinates must be numbers, got x={x!r}, y={y!r}.") from None
         if not (math.isfinite(x) and math.isfinite(y)):
             raise ValueError(f"Coordinates must be finite, got x={x}, y={y}.")
-        # Simulate moving
-        distance = math.sqrt((x - self.robot_x)**2 + (y - self.robot_y)**2)
+        # Simulate moving. hypot() scales its arguments, so a huge but
+        # finite target (1e308, 1e308) no longer raises OverflowError
+        # from squaring; a target so far away that the travel distance
+        # itself is not finite is rejected before the position changes.
+        distance = math.hypot(x - self.robot_x, y - self.robot_y)
+        if not math.isfinite(distance):
+            raise ValueError(f"Coordinates are too far away, got x={x}, y={y}.")
         self.robot_x = x
         self.robot_y = y
         return {
@@ -85,7 +90,7 @@ class Environment:
         # List all objects, coordinates, and their distances
         visible = []
         for name, data in self.objects.items():
-            dist = math.sqrt((data["x"] - self.robot_x)**2 + (data["y"] - self.robot_y)**2)
+            dist = math.hypot(data["x"] - self.robot_x, data["y"] - self.robot_y)
             visible.append({
                 "name": name,
                 "x": data["x"],
@@ -101,7 +106,7 @@ class Environment:
         if not isinstance(object_name, str) or object_name not in self.objects:
             raise ValueError(f"Object '{object_name}' does not exist in this environment.")
         obj = self.objects[object_name]
-        dist = math.sqrt((obj["x"] - self.robot_x)**2 + (obj["y"] - self.robot_y)**2)
+        dist = math.hypot(obj["x"] - self.robot_x, obj["y"] - self.robot_y)
         # Round like scan_room/move_to do, so the too-far error messages
         # report "3.61m" instead of the raw float (3.605551275463989m).
         return (dist <= 1.5), round(dist, 2)
