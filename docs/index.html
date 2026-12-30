@@ -346,6 +346,7 @@
         let client = null;
         let lastId = 0;
         let pendingCallbacks = {};
+        let pollTimer = null;
 
         function log(message, type = 'info') {
             const term = document.getElementById("terminal");
@@ -435,6 +436,18 @@
                 id: msgId
             };
 
+            pendingCallbacks[msgId] = (response) => {
+                log("Handshake response received!", "success");
+                sendInitializedNotification();
+                // Start polling states once: this runs on every MQTT
+                // reconnect (and manual handshake), and each extra
+                // interval would multiply the poll traffic.
+                if (!pollTimer) {
+                    pollTimer = setInterval(pollStates, 3000);
+                }
+                pollStates();
+            };
+
             // Send with User Property key MCP-MQTT-CLIENT-ID
             client.publish(CONTROL_TOPIC, JSON.stringify(payload), {
                 properties: {
@@ -443,14 +456,6 @@
                     }
                 }
             });
-
-            pendingCallbacks[msgId] = (response) => {
-                log("Handshake response received!", "success");
-                sendInitializedNotification();
-                // Start polling states
-                setInterval(pollStates, 3000);
-                pollStates();
-            };
         }
 
         function sendInitializedNotification() {
@@ -472,6 +477,11 @@
         }
 
         function callTool(toolName, args, callback) {
+            if (!client) {
+                log("MQTT client is not connected yet.", "error");
+                callback({ error: "not connected" });
+                return;
+            }
             const msgId = ++lastId;
             const payload = {
                 jsonrpc: "2.0",
@@ -482,8 +492,17 @@
                 },
                 id: msgId
             };
-            client.publish(RPC_TOPIC, JSON.stringify(payload));
             pendingCallbacks[msgId] = callback;
+            // Expire unanswered calls: with the ESP32 offline, polls
+            // every 3s would otherwise pile up callbacks forever, and
+            // a late reply could update the UI with stale state.
+            setTimeout(() => {
+                if (pendingCallbacks[msgId]) {
+                    delete pendingCallbacks[msgId];
+                    callback({ error: "timeout" });
+                }
+            }, 10000);
+            client.publish(RPC_TOPIC, JSON.stringify(payload));
         }
 
         // Control Commands
@@ -499,6 +518,8 @@
                         updateLedUI(state);
                     }
                     log(`Tool execution success: ${JSON.stringify(response.result)}`, "success");
+                } else {
+                    log(`Tool execution failed: ${JSON.stringify(response.error || response)}`, "error");
                 }
             });
         }
