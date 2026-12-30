@@ -24,7 +24,10 @@ class _StubChatClient:
         # Snapshot the message list: chat_loop keeps mutating it.
         self.calls.append({"model": model, "messages": list(messages),
                            "tools": tools})
-        return {"message": self.replies.pop(0)}
+        reply = self.replies.pop(0)
+        if isinstance(reply, Exception):
+            raise reply
+        return {"message": reply}
 
 
 def _reply(content=None, tool_calls=None):
@@ -134,3 +137,35 @@ def test_chat_loop_caps_tool_rounds(monkeypatch, capsys, _fake_anyio):
     # Initial reply + one follow-up per executed round.
     assert len(stub.calls) == 4
     assert "Stopped after 3 tool rounds" in out
+
+
+def test_chat_loop_survives_model_error_and_drops_unanswered_turn(
+        monkeypatch, capsys, _fake_anyio):
+    # A bad API key / network error on the first message used to crash
+    # the whole agent with a traceback.
+    stub, out = _run_loop(
+        ["hello", "hello again", "quit"],
+        [RuntimeError("401 unauthorized"), _reply(content="Hi.")],
+        monkeypatch, capsys, _fake_anyio)
+    assert "Could not reach the model: 401 unauthorized" in out
+    assert "agent> Hi." in out
+    # The unanswered turn is not replayed to the model next time.
+    user_turns = [m["content"] for m in stub.calls[1]["messages"]
+                  if m.get("role") == "user"]
+    assert user_turns == ["hello again"]
+
+
+def test_chat_loop_survives_model_error_after_tool_calls(
+        monkeypatch, capsys, _fake_anyio):
+    stub, out = _run_loop(
+        ["blink once", "are you back", "quit"],
+        [_reply(tool_calls=[_tool_call("delay", {"seconds": 0})]),
+         RuntimeError("connection reset"),
+         _reply(content="Back.")],
+        monkeypatch, capsys, _fake_anyio)
+    assert "Could not reach the model: connection reset" in out
+    assert "agent> Back." in out
+    # Tool results stay in history so the model can see what ran.
+    tool_msgs = [m for m in stub.calls[2]["messages"]
+                 if m.get("role") == "tool"]
+    assert len(tool_msgs) == 1

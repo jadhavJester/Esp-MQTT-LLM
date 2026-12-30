@@ -294,11 +294,19 @@ async def chat_loop():
 
         all_tools, tool_owner = build_chat_tools(connected_servers)
 
-        response = ollama_client.chat(
-            model=OLLAMA_MODEL,
-            messages=messages,
-            tools=all_tools if all_tools else None,
-        )
+        try:
+            response = ollama_client.chat(
+                model=OLLAMA_MODEL,
+                messages=messages,
+                tools=all_tools if all_tools else None,
+            )
+        except Exception as e:
+            # A bad API key or a network blip must not kill the chat:
+            # report it, drop the unanswered user turn so the history
+            # stays consistent, and let the user retry or quit.
+            print(f"agent> Could not reach the model: {e}", flush=True)
+            messages.pop()
+            continue
         msg = response["message"]
         messages.append(msg)
 
@@ -307,6 +315,7 @@ async def chat_loop():
         # emitting tool calls cannot hang the chat forever.
         tool_rounds = 0
         capped = False
+        failed = False
         while msg.get("tool_calls"):
             if tool_rounds >= MAX_TOOL_ROUNDS:
                 print(f"agent> Stopped after {MAX_TOOL_ROUNDS} tool rounds "
@@ -320,11 +329,18 @@ async def chat_loop():
                 tool_result = await handle_tool_call(fn_name, fn_args, tool_owner)
                 messages.append({"role": "tool", "content": tool_result, "name": fn_name})
 
-            response = ollama_client.chat(model=OLLAMA_MODEL, messages=messages, tools=all_tools)
+            try:
+                response = ollama_client.chat(model=OLLAMA_MODEL, messages=messages, tools=all_tools)
+            except Exception as e:
+                # Tools already ran, so keep their results in the
+                # history for the next turn; just stop this round.
+                print(f"agent> Could not reach the model: {e}", flush=True)
+                failed = True
+                break
             msg = response["message"]
             messages.append(msg)
 
-        if not capped:
+        if not capped and not failed:
             print(f"agent> {msg.get('content', '')}", flush=True)
 
 
