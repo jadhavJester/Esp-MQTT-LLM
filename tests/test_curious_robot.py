@@ -198,6 +198,30 @@ def test_memory_drops_malformed_entries_keeps_good_ones(tmp_path):
     assert mem.get_rules() == ["Never touch forks in sockets.", "new rule"]
 
 
+def test_memory_load_drops_bad_confidence_blank_and_duplicate_rules(tmp_path):
+    # json.load accepts bare NaN/Infinity, so a hand-edited or old
+    # memory file could carry a confidence add_learned_rule rejects;
+    # keeping it meant the next save wrote invalid JSON back out.
+    path = tmp_path / "memory.json"
+    path.write_text(
+        '{"episodic_logs": [], "learned_rules": ['
+        '{"rule": "good rule", "confidence": 0.9},'
+        '{"rule": "nan rule", "confidence": NaN},'
+        '{"rule": "text confidence", "confidence": "high"},'
+        '{"rule": "bool confidence", "confidence": true},'
+        '{"rule": "   ", "confidence": 1.0},'
+        '{"rule": "good rule", "confidence": 0.5},'
+        '{"rule": "no confidence recorded"}'
+        ']}')
+    mem = MemoryManager(filepath=str(path))
+    assert mem.get_rules() == ["good rule", "no confidence recorded"]
+    mem.add_episodic_log("a", "b")
+    # The re-saved file must be strict JSON (no NaN/Infinity tokens).
+    def _reject_constant(value):
+        raise ValueError(value)
+    json.loads(path.read_text(), parse_constant=_reject_constant)
+
+
 def test_memory_clear(mem_path):
     mem = MemoryManager(filepath=mem_path)
     mem.add_learned_rule("some rule")

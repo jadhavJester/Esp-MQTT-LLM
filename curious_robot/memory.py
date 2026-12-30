@@ -35,8 +35,29 @@ class MemoryManager:
                     if isinstance(e, dict)
                     and isinstance(e.get("action"), str)
                     and isinstance(e.get("outcome"), str)]
-            rules = [e for e in loaded["learned_rules"]
-                     if isinstance(e, dict) and isinstance(e.get("rule"), str)]
+            # Rules need the same checks add_learned_rule applies: a
+            # blank rule, a duplicate, or a non-finite/non-numeric
+            # confidence (json.load accepts bare NaN/Infinity) would
+            # otherwise be kept and written back out as invalid JSON
+            # on the next save.
+            rules = []
+            seen_rules = set()
+            for e in loaded["learned_rules"]:
+                if not isinstance(e, dict):
+                    continue
+                rule = e.get("rule")
+                if not isinstance(rule, str) or not rule.strip():
+                    continue
+                if rule in seen_rules:
+                    continue
+                if "confidence" in e:
+                    confidence = e["confidence"]
+                    if (isinstance(confidence, bool)
+                            or not isinstance(confidence, (int, float))
+                            or not math.isfinite(confidence)):
+                        continue
+                seen_rules.add(rule)
+                rules.append(e)
             dropped = (len(loaded["episodic_logs"]) - len(logs)
                        + len(loaded["learned_rules"]) - len(rules))
             if dropped:
